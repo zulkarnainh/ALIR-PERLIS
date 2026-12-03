@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>ALIR-PERLIS — Live River & Flood Studio</title>
+  <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
+  <link href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css" rel="stylesheet" />
+  <style>
+    body { margin: 0; font-family: system-ui, sans-serif; }
+    #map { position: absolute; inset: 0; }
+    .hud {
+      position: absolute; top: 16px; left: 16px; z-index: 10;
+      background: rgba(15, 23, 42, 0.9); color: #f8fafc;
+      padding: 16px; border-radius: 10px; width: 280px;
+      box-shadow: 0 4px 12px rgba(0,0,0,0.3);
+    }
+    .hud h2 { margin: 0 0 8px; font-size: 16px; color: #38bdf8; }
+    .metric { display: flex; justify-content: space-between; margin: 6px 0; font-size: 14px; }
+    .badge { margin-top: 10px; padding: 6px 10px; border-radius: 6px; font-weight: bold; text-align: center; background: #0284c7; }
+  </style>
+</head>
+<body>
+  <div id="map"></div>
+  <div class="hud">
+    <h2>ALIR-PERLIS Live Outlook</h2>
+    <div class="metric"><span>Kangar Rainfall:</span><strong id="rain">Loading...</strong></div>
+    <div class="metric"><span>Kuala Perlis Tide:</span><strong id="tide">Loading...</strong></div>
+    <div class="badge" id="status">Checking gauges...</div>
+  </div>
+
+  <script>
+    const map = new maplibregl.Map({
+      container: 'map',
+      style: 'https://basemaps.cartocdn.com/gl/dark-matter-gl-style/style.json',
+      center: [100.20, 6.44], // Kangar, Perlis
+      zoom: 11,
+      pitch: 45
+    });
+
+    // Add markers for key Perlis river stations
+    const stations = [
+      { name: "Sg. Perlis di Kangar", coords: [100.1910, 6.4372] },
+      { name: "Sg. Jarum di Kg. Masjid", coords: [100.2450, 6.5330] },
+      { name: "Sg. Arau di Istana", coords: [100.2710, 6.4280] }
+    ];
+    stations.forEach(s => {
+      new maplibregl.Marker({ color: '#38bdf8' })
+        .setLngLat(s.coords)
+        .setPopup(new maplibregl.Popup().setText(s.name))
+        .addTo(map);
+    });
+
+    // Fetch live data from our Rust backend
+    fetch('/api/perlis/live')
+      .then(res => res.json())
+      .then(data => {
+        document.getElementById('rain').textContent = `${data.kangar_rain_mm.toFixed(1)} mm/hr`;
+        document.getElementById('tide').textContent = `${data.kuala_perlis_tide_m.toFixed(2)} m MSL`;
+        document.getElementById('status').textContent = data.alert_level;
+      });
+  </script>
+</body>
+</html>
