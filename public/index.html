@@ -2,55 +2,138 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
-  <title>ALIR-PERLIS — Live River & Flood Studio</title>
+  <title>ALIR-PERLIS — 3D Flood Simulation Studio</title>
   <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
   <link href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css" rel="stylesheet" />
   <style>
-    body { margin: 0; font-family: system-ui, sans-serif; }
+    body { margin: 0; font-family: system-ui, sans-serif; overflow: hidden; }
     #map { position: absolute; inset: 0; }
     .hud {
       position: absolute; top: 16px; left: 16px; z-index: 10;
-      background: rgba(15, 23, 42, 0.9); color: #f8fafc;
-      padding: 16px; border-radius: 10px; width: 280px;
-      box-shadow: 0 4px 12px rgba(0,0,0,0.3);
+      background: rgba(15, 23, 42, 0.92); color: #f8fafc;
+      padding: 16px; border-radius: 10px; width: 300px;
+      box-shadow: 0 4px 16px rgba(0,0,0,0.4);
+      border: 1px solid rgba(56, 189, 248, 0.25);
     }
-    .hud h2 { margin: 0 0 8px; font-size: 16px; color: #38bdf8; }
-    .metric { display: flex; justify-content: space-between; margin: 6px 0; font-size: 14px; }
-    .badge { margin-top: 10px; padding: 6px 10px; border-radius: 6px; font-weight: bold; text-align: center; background: #0284c7; }
+    .hud h2 { margin: 0 0 10px; font-size: 16px; color: #38bdf8; }
+    .hud h3 { margin: 14px 0 8px; font-size: 13px; text-transform: uppercase; color: #94a3b8; border-top: 1px solid #334155; padding-top: 10px; }
+    .metric { display: flex; justify-content: space-between; margin: 5px 0; font-size: 13px; }
+    .badge { margin-top: 8px; padding: 6px; border-radius: 6px; font-weight: bold; text-align: center; background: #0284c7; font-size: 13px; }
+    .control { margin: 10px 0; font-size: 13px; }
+    .control input[type="range"] { width: 100%; margin-top: 4px; }
+    button {
+      width: 100%; padding: 9px; margin-top: 8px; border: none; border-radius: 6px;
+      background: #0ea5e9; color: white; font-weight: bold; cursor: pointer;
+    }
+    button:hover { background: #0284c7; }
+    .legend { display: flex; gap: 6px; margin-top: 10px; font-size: 11px; align-items: center; }
+    .swatch { width: 14px; height: 14px; border-radius: 3px; display: inline-block; }
   </style>
 </head>
 <body>
   <div id="map"></div>
   <div class="hud">
-    <h2>ALIR-PERLIS Live Outlook</h2>
-    <div class="metric"><span>Kangar Rainfall:</span><strong id="rain">Loading...</strong></div>
+    <h2>ALIR-PERLIS 3D Studio</h2>
+    <div class="metric"><span>Live Kangar Rain:</span><strong id="rain">Loading...</strong></div>
     <div class="metric"><span>Kuala Perlis Tide:</span><strong id="tide">Loading...</strong></div>
     <div class="badge" id="status">Checking gauges...</div>
+
+    <h3>2D Flood Scenario Simulator</h3>
+    <div class="control">
+      <div class="metric"><span>Rainfall Intensity:</span><strong id="rainVal">80 mm/hr</strong></div>
+      <input type="range" id="rainSlider" min="10" max="200" value="80" oninput="document.getElementById('rainVal').textContent = this.value + ' mm/hr'">
+    </div>
+    <div class="control">
+      <div class="metric"><span>Kuala Perlis Tide:</span><strong id="tideVal">1.8 m</strong></div>
+      <input type="range" id="tideSlider" min="0.2" max="2.8" step="0.1" value="1.8" oninput="document.getElementById('tideVal').textContent = this.value + ' m'">
+    </div>
+    <button id="runBtn" onclick="runSimulation()">Run 2D Flood Simulation</button>
+
+    <div class="metric" style="margin-top:10px;"><span>Peak Flood Depth:</span><strong id="peakDepth">-</strong></div>
+    <div class="metric"><span>Flooded Grid Cells:</span><strong id="floodArea">-</strong></div>
+
+    <div class="legend">
+      <span class="swatch" style="background:#38bdf8"></span>0.1m
+      <span class="swatch" style="background:#2563eb"></span>0.5m
+      <span class="swatch" style="background:#7c3aed"></span>1.2m
+      <span class="swatch" style="background:#e11d48"></span>2.0m+
+    </div>
   </div>
 
   <script>
     const map = new maplibregl.Map({
       container: 'map',
-      style: 'https://basemaps.cartocdn.com/gl/dark-matter-gl-style/style.json',
-      center: [100.20, 6.44], // Kangar, Perlis
-      zoom: 11,
-      pitch: 45
+      style: {
+        version: 8,
+        sources: {
+		osm: {
+            type: 'raster',
+            tiles: ['https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}'],
+            tileSize: 256,
+            attribution: '© Esri'
+          },
+          terrainSource: {
+            type: 'raster-dem',
+            tiles: ['https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png'],
+            encoding: 'terrarium',
+            tileSize: 256,
+            maxzoom: 15
+          }
+        },
+        layers: [
+          { id: 'basemap', type: 'raster', source: 'osm' }
+        ],
+        terrain: { source: 'terrainSource', exaggeration: 2.5 }
+      },
+      center: [100.20, 6.45],
+      zoom: 11.2,
+      pitch: 52,
+      bearing: -15
     });
 
-    // Add markers for key Perlis river stations
-    const stations = [
-      { name: "Sg. Perlis di Kangar", coords: [100.1910, 6.4372] },
-      { name: "Sg. Jarum di Kg. Masjid", coords: [100.2450, 6.5330] },
-      { name: "Sg. Arau di Istana", coords: [100.2710, 6.4280] }
-    ];
-    stations.forEach(s => {
-      new maplibregl.Marker({ color: '#38bdf8' })
-        .setLngLat(s.coords)
-        .setPopup(new maplibregl.Popup().setText(s.name))
-        .addTo(map);
+    map.addControl(new maplibregl.NavigationControl());
+
+    map.on('load', () => {
+      // Add empty flood layer ready for simulation output
+      map.addSource('flood-grid', {
+        type: 'geojson',
+        data: { type: 'FeatureCollection', features: [] }
+      });
+
+      map.addLayer({
+        id: 'flood-fill',
+        type: 'fill',
+        source: 'flood-grid',
+        paint: {
+          'fill-color': [
+            'interpolate', ['linear'], ['get', 'depth'],
+            0.08, '#38bdf8',
+            0.50, '#2563eb',
+            1.20, '#7c3aed',
+            2.00, '#e11d48'
+          ],
+          'fill-opacity': 0.68
+        }
+      });
+
+      // Add Perlis Station Markers
+      const stations = [
+        { name: "Sg. Perlis di Kangar (Danger: 3.30m)", coords: [100.1910, 6.4372] },
+        { name: "Sg. Jarum di Kg. Masjid (Danger: 33.60m)", coords: [100.2450, 6.5330] },
+        { name: "Sg. Arau di Istana (Danger: 9.50m)", coords: [100.2710, 6.4280] }
+      ];
+      stations.forEach(s => {
+        new maplibregl.Marker({ color: '#f59e0b' })
+          .setLngLat(s.coords)
+          .setPopup(new maplibregl.Popup().setText(s.name))
+          .addTo(map);
+      });
+
+      // Run initial simulation automatically
+      runSimulation();
     });
 
-    // Fetch live data from our Rust backend
+    // Fetch Live Open-Meteo Status
     fetch('/api/perlis/live')
       .then(res => res.json())
       .then(data => {
@@ -58,6 +141,23 @@
         document.getElementById('tide').textContent = `${data.kuala_perlis_tide_m.toFixed(2)} m MSL`;
         document.getElementById('status').textContent = data.alert_level;
       });
+
+    // Run 2D Flood Simulation on Rust Backend
+    function runSimulation() {
+      const btn = document.getElementById('runBtn');
+      btn.textContent = 'Simulating...';
+      const rain = document.getElementById('rainSlider').value;
+      const tide = document.getElementById('tideSlider').value;
+
+      fetch(`/api/perlis/simulate?rain_mm_hr=${rain}&tide_m=${tide}&duration_hrs=4`)
+        .then(res => res.json())
+        .then(data => {
+          map.getSource('flood-grid').setData(data.geojson);
+          document.getElementById('peakDepth').textContent = `${data.peak_depth_m.toFixed(2)} m`;
+          document.getElementById('floodArea').textContent = `${data.flooded_cells} / ${data.total_cells}`;
+          btn.textContent = 'Run 2D Flood Simulation';
+        });
+    }
   </script>
 </body>
 </html>
